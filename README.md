@@ -4,7 +4,7 @@ CntlmGUI 是 [cntlm](https://cntlm.sourceforge.net/) 的 Windows 图形前端。
 
 - 语言 / 框架：C# / .NET 8 / Windows Forms（主程序无第三方 NuGet 依赖）
 - 系统要求：Windows 10/11 x64 + [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)
-- 当前版本：1.3.1
+- 当前版本：1.3.2
 
 ## 工作原理
 
@@ -30,7 +30,7 @@ CntlmGUI 是 [cntlm](https://cntlm.sourceforge.net/) 的 Windows 图形前端。
 - **代理测速**：先并发探测候选上游 TCP 延迟，再顺序拉起独立临时 cntlm 实例测整链可用性与限时限量吞吐；结果排序后可回填草稿，设置页统一保存/取消
 - **配置迁移**：首次运行自动导入本机已安装的 `cntlm.ini`，也可手动导入
 - **安全**：密码经 Windows DPAPI 加密保存，不以明文落盘；生成哈希时密码通过 stdin 传递，并在回填后自动清空明文密码框
-- **托盘与交互**：可缩放主窗口（`PerMonitorV2` 高 DPI）；单实例重复启动自动唤醒已运行窗口；工具栏与托盘菜单支持启停与一键复制代理地址
+- **托盘与交互**：可缩放主窗口（`PerMonitorV2` 高 DPI）；状态与链路文本支持直接划选复制；单实例重复启动自动唤醒已运行窗口；托盘菜单支持启停与一键复制代理地址
 
 ## 编译
 

@@ -31,9 +31,8 @@ public sealed class MainForm : Form
     private readonly Button _btnStartStop;
     private readonly Button _btnSettings;
     private readonly Button _btnRefresh;
-    private readonly Button _btnCopyProxy;
-    private readonly Label _statusLabel;
-    private readonly Label _chainLabel;
+    private readonly SelectableLabel _statusLabel;
+    private readonly SelectableLabel _chainLabel;
     private readonly RichTextBox _guiLog;
     private readonly RichTextBox _cntlmLog;
     private readonly TextBox _configBox;
@@ -108,13 +107,6 @@ public sealed class MainForm : Form
         _btnRefresh.Click += OnRefreshClick;
         toolbar.Controls.Add(_btnRefresh);
 
-        _btnCopyProxy = AppTheme.CreateButton("复制代理", selectable: false);
-        _btnCopyProxy.AutoSize = false;
-        _btnCopyProxy.Size = new Size(104, 34);
-        _btnCopyProxy.Location = new Point(364, 9);
-        _btnCopyProxy.Click += (_, _) => CopyProxyToClipboard();
-        toolbar.Controls.Add(_btnCopyProxy);
-
         // 状态区
         var statusPanel = new Panel { Dock = DockStyle.Fill, BackColor = Color.White, Margin = new Padding(0) };
         statusPanel.Paint += (_, e) =>
@@ -124,26 +116,24 @@ public sealed class MainForm : Form
         };
         root.Controls.Add(statusPanel, 0, 1);
 
-        _statusLabel = new Label
+        _statusLabel = new SelectableLabel
         {
-            Location = new Point(16, 10),
-            Size = new Size(868, 30),
+            Location = new Point(16, 12),
+            Size = new Size(868, 28),
             Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
             Font = new Font("Microsoft YaHei UI", 12.5F, FontStyle.Bold),
             ForeColor = AppTheme.Danger,
             Text = "○ 未运行（进程） —— 正在读取状态…",
-            AutoEllipsis = true,
         };
         statusPanel.Controls.Add(_statusLabel);
 
-        _chainLabel = new Label
+        _chainLabel = new SelectableLabel
         {
-            Location = new Point(16, 46),
+            Location = new Point(16, 48),
             Size = new Size(868, 22),
             Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
             Font = AppTheme.Ui,
             ForeColor = AppTheme.Muted,
-            AutoEllipsis = true,
         };
         statusPanel.Controls.Add(_chainLabel);
 
@@ -723,11 +713,43 @@ public sealed class MainForm : Form
     [DllImport("user32.dll")]
     private static extern bool DestroyIcon(IntPtr hIcon);
 
+    [DllImport("user32.dll")]
+    private static extern bool HideCaret(IntPtr hWnd);
+
+    private sealed class SelectableLabel : TextBox
+    {
+        public SelectableLabel()
+        {
+            ReadOnly = true;
+            BorderStyle = BorderStyle.None;
+            BackColor = Color.White;
+            TabStop = false;
+            ShortcutsEnabled = true;
+            HideSelection = true;
+            Cursor = Cursors.IBeam;
+        }
+
+        protected override void OnGotFocus(EventArgs e)
+        {
+            base.OnGotFocus(e);
+            if (IsHandleCreated) HideCaret(Handle);
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (IsHandleCreated) HideCaret(Handle);
+        }
+
+        protected override void OnKeyUp(KeyEventArgs e)
+        {
+            base.OnKeyUp(e);
+            if (IsHandleCreated) HideCaret(Handle);
+        }
+    }
+
     private sealed class LogTextBox : RichTextBox
     {
-        [DllImport("user32.dll")]
-        private static extern bool HideCaret(IntPtr hWnd);
-
         protected override void OnGotFocus(EventArgs e)
         {
             base.OnGotFocus(e);
