@@ -1,81 +1,196 @@
-using System;
-using System.IO;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
 
 namespace CntlmGUI.Services;
 
-/// <summary>
-/// 读取 Windows 服务实际使用的 cntlm 配置路径。
-/// 支持 cygrunsrv（Parameters\AppPath/AppArgs）和普通 ImagePath 两种注册方式。
-/// </summary>
-public static class CntlmService
+internal static class CntlmService
 {
-    public static bool Exists(string serviceName)
+    private const string ServicesKey = @"SYSTEM\CurrentControlSet\Services";
+    private const uint ScManagerConnect = 0x0001;
+    private const uint ServiceQueryStatus = 0x0004;
+    private const uint ServiceRunning = 0x00000004;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ServiceStatus
     {
-        if (string.IsNullOrWhiteSpace(serviceName)) return false;
-        try
-        {
-            using var key = Registry.LocalMachine.OpenSubKey(ServiceKey(serviceName));
-            return key != null;
-        }
-        catch
-        {
-            return false;
-        }
+        public uint ServiceType;
+        public uint CurrentState;
+        public uint ControlsAccepted;
+        public uint Win32ExitCode;
+        public uint ServiceSpecificExitCode;
+        public uint CheckPoint;
+        public uint WaitHint;
     }
 
-    /// <summary>解析服务实际读取的 ini 路径；找不到服务或解析失败返回 null。</summary>
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern IntPtr OpenSCManagerW(string? lpMachineName, string? lpDatabaseName, uint dwDesiredAccess);
+
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern IntPtr OpenServiceW(IntPtr hSCManager, string lpServiceName, uint dwDesiredAccess);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool QueryServiceStatus(IntPtr hService, out ServiceStatus lpServiceStatus);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CloseServiceHandle(IntPtr hSCObject);
+
+    /// <summary>解析服务实际使用的 cntlm.ini，解析失败返回 null。</summary>
     public static string? ConfigPath(string serviceName)
     {
         if (string.IsNullOrWhiteSpace(serviceName)) return null;
+
         try
         {
-            var root = ServiceKey(serviceName);
-            using var key = Registry.LocalMachine.OpenSubKey(root);
+            using var key = Registry.LocalMachine.OpenSubKey($"{ServicesKey}\\{serviceName.Trim()}");
             if (key == null) return null;
 
-            using var argsKey = Registry.LocalMachine.OpenSubKey(root + @"\Parameters");
-            var appPath = argsKey?.GetValue("AppPath") as string;
-            var appArgs = argsKey?.GetValue("AppArgs") as string ?? "";
-            var imagePath = key.GetValue("ImagePath") as string ?? "";
+            string? imagePath = key.GetValue("ImagePath") as string;
+            string? appPath = null;
+            string? appArgs = null;
+            using (var parameters = key.OpenSubKey("Parameters"))
+            {
+                appPath = parameters?.GetValue("AppPath") as string;
+                appArgs = parameters?.GetValue("AppArgs") as string;
+            }
 
-            var fromArgs = FindConfigArg(appArgs) ?? FindConfigArg(imagePath);
-            if (!string.IsNullOrWhiteSpace(fromArgs))
-                return Environment.ExpandEnvironmentVariables(fromArgs.Trim('"'));
+            foreach (var command in new[] { appArgs, imagePath, appPath })
+            {
+                var path = ExtractConfigPath(command);
+                if (path != null) return path;
+            }
 
-            // 没有 -c：cntlm 使用可执行文件同目录下的 cntlm.ini
-            var exe = !string.IsNullOrWhiteSpace(appPath) ? appPath : FirstExecutable(imagePath);
-            if (!string.IsNullOrWhiteSpace(exe))
-                return Path.Combine(Path.GetDirectoryName(exe)!, "cntlm.ini");
+            var executable = FirstExecutable(appPath) ?? FirstExecutable(imagePath);
+            if (executable != null)
+            {
+                var dir = Path.GetDirectoryName(executable);
+                if (!string.IsNullOrEmpty(dir)) return Path.Combine(dir, "cntlm.ini");
+            }
         }
         catch
         {
-            // 读注册表失败按“未知”处理
+            // 服务不存在或读取失败
         }
+
         return null;
     }
 
-    private static string ServiceKey(string name) =>
-        $@"SYSTEM\CurrentControlSet\Services\{name}";
-
-    private static string? FindConfigArg(string commandLine)
+    public static bool IsRunning(string serviceName)
     {
-        var m = Regex.Match(commandLine ?? "", @"(?:^|\s)-c\s+(?:""([^""]+)""|(\S+))");
-        if (!m.Success) return null;
-        return m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value;
+        if (string.IsNullOrWhiteSpace(serviceName)) return false;
+
+        var scm = OpenSCManagerW(null, null, ScManagerConnect);
+        if (scm == IntPtr.Zero) return false;
+        try
+        {
+            var service = OpenServiceW(scm, serviceName.Trim(), ServiceQueryStatus);
+            if (service == IntPtr.Zero) return false;
+            try
+            {
+                return QueryServiceStatus(service, out var status) && status.CurrentState == ServiceRunning;
+            }
+            finally
+            {
+                CloseServiceHandle(service);
+            }
+        }
+        finally
+        {
+            CloseServiceHandle(scm);
+        }
     }
 
-    private static string? FirstExecutable(string imagePath)
+    public static (int ExitCode, string Output) RunSc(params string[] arguments)
     {
-        if (string.IsNullOrWhiteSpace(imagePath)) return null;
-        var t = imagePath.Trim();
-        if (t.StartsWith("\"", StringComparison.Ordinal))
+        try
         {
-            int end = t.IndexOf('"', 1);
-            return end > 0 ? t[1..end] : t.Trim('"');
+            var psi = new ProcessStartInfo("sc")
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+            };
+            foreach (var arg in arguments) psi.ArgumentList.Add(arg);
+
+            using var process = Process.Start(psi);
+            if (process == null) return (-1, "");
+
+            var outTask = process.StandardOutput.ReadToEndAsync();
+            var errTask = process.StandardError.ReadToEndAsync();
+
+            if (!process.WaitForExit(15000))
+            {
+                try
+                {
+                    if (!process.HasExited) process.Kill(true);
+                }
+                catch
+                {
+                    // 忽略
+                }
+                Task.WhenAll(outTask, errTask).Wait(2000);
+                var partialOut = outTask.IsCompletedSuccessfully ? outTask.Result : "";
+                var partialErr = errTask.IsCompletedSuccessfully ? errTask.Result : "";
+                return (-1, partialOut + partialErr);
+            }
+
+            Task.WhenAll(outTask, errTask).GetAwaiter().GetResult();
+            return (process.ExitCode, outTask.Result + errTask.Result);
         }
-        int space = t.IndexOf(' ');
-        return space > 0 ? t[..space] : t;
+        catch (Exception ex)
+        {
+            return (-1, ex.Message);
+        }
+    }
+
+    internal static string? ExtractConfigPath(string? command)
+    {
+        if (string.IsNullOrWhiteSpace(command)) return null;
+
+        try
+        {
+            var match = Regex.Match(command, "(?:^|\\s)-c\\s+(?:\"([^\"]+)\"|(\\S+))");
+            if (!match.Success) return null;
+
+            var path = match.Groups[1].Success ? match.Groups[1].Value : match.Groups[2].Value;
+            path = Environment.ExpandEnvironmentVariables(path.Trim().Trim('"'));
+            return path.Length == 0 ? null : path;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static string? FirstExecutable(string? command)
+    {
+        if (string.IsNullOrWhiteSpace(command)) return null;
+
+        try
+        {
+            var text = Environment.ExpandEnvironmentVariables(command.Trim());
+            string token;
+            if (text.StartsWith('"'))
+            {
+                var end = text.IndexOf('"', 1);
+                token = end > 1 ? text[1..end] : text.Trim('"');
+            }
+            else
+            {
+                var space = text.IndexOf(' ');
+                token = space > 0 ? text[..space] : text;
+            }
+
+            token = token.Trim().Trim('"');
+            return token.Length == 0 ? null : token;
+        }
+        catch
+        {
+            return null;
+        }
     }
 }

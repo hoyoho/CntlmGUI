@@ -1,55 +1,45 @@
-using System;
-using System.Collections.Generic;
-using System.Diagnostics;
-using System.IO;
-using System.Linq;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 
 namespace CntlmGUI.Services;
 
-/// <summary>探测 cntlm 可执行文件与本机地址。</summary>
-public static class Detect
+internal static class Detect
 {
-    public static readonly string[] WellKnownPaths =
+    public static IEnumerable<string> KnownCntlmPaths()
     {
-        @"C:\Program Files (x86)\Cntlm\cntlm.exe",
-        @"C:\Program Files\Cntlm\cntlm.exe",
-    };
+        var paths = new List<string>();
 
-    public static string? FindCntlm()
-    {
-        foreach (var p in WellKnownPaths)
-            if (File.Exists(p)) return p;
+        var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        var programFilesX86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
 
-        try
-        {
-            var psi = new ProcessStartInfo("where", "cntlm.exe")
-            {
-                RedirectStandardOutput = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-            };
-            using var proc = Process.Start(psi);
-            if (proc != null)
-            {
-                var line = proc.StandardOutput.ReadLine();
-                proc.WaitForExit(3000);
-                if (!string.IsNullOrWhiteSpace(line) && File.Exists(line.Trim()))
-                    return line.Trim();
-            }
-        }
-        catch
-        {
-            // 忽略探测失败
-        }
-        return null;
+        paths.Add(Path.Combine(AppContext.BaseDirectory, "cntlm.exe"));
+        if (!string.IsNullOrEmpty(programFilesX86))
+            paths.Add(Path.Combine(programFilesX86, "Cntlm", "cntlm.exe"));
+        if (!string.IsNullOrEmpty(programFiles))
+            paths.Add(Path.Combine(programFiles, "Cntlm", "cntlm.exe"));
+
+        return paths;
     }
 
-    /// <summary>枚举本机所有活跃网卡的 IPv4 地址（含通配与回环），用于“监听地址”下拉。</summary>
+    public static IEnumerable<string> KnownIniPaths()
+    {
+        var paths = new List<string>();
+        var programFilesX86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+        var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+
+        if (!string.IsNullOrEmpty(programFilesX86))
+            paths.Add(Path.Combine(programFilesX86, "Cntlm", "cntlm.ini"));
+        if (!string.IsNullOrEmpty(programFiles))
+            paths.Add(Path.Combine(programFiles, "Cntlm", "cntlm.ini"));
+        paths.Add(Path.Combine(AppContext.BaseDirectory, "cntlm.ini"));
+
+        return paths;
+    }
+
+    /// <summary>枚举本机所有活跃网卡的 IPv4 地址（含回环与通配），用于监听地址下拉。</summary>
     public static List<string> GetLocalIpv4()
     {
-        var result = new List<string> { "0.0.0.0", "127.0.0.1" };
+        var result = new List<string> { "127.0.0.1", "0.0.0.0" };
         try
         {
             foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
@@ -61,15 +51,46 @@ public static class Detect
                     if (ua.Address.AddressFamily != AddressFamily.InterNetwork) continue;
                     var ip = ua.Address.ToString();
                     if (result.Contains(ip)) continue;
-                    if (ip.StartsWith("169.254.", StringComparison.Ordinal)) continue; // 链路本地
+                    if (ip.StartsWith("169.254.", StringComparison.Ordinal)) continue;
                     result.Add(ip);
                 }
             }
         }
         catch
         {
-            // 忽略枚举失败，至少保留通配与回环
+            // 忽略枚举失败，至少保留回环与通配
         }
         return result;
+    }
+
+    public static string? FindCntlm()
+    {
+        foreach (var path in KnownCntlmPaths())
+        {
+            try
+            {
+                if (File.Exists(path)) return path;
+            }
+            catch
+            {
+                // 忽略无效路径
+            }
+        }
+
+        var searchPath = Environment.GetEnvironmentVariable("PATH") ?? "";
+        foreach (var dir in searchPath.Split(';', StringSplitOptions.RemoveEmptyEntries))
+        {
+            try
+            {
+                var candidate = Path.Combine(dir.Trim(), "cntlm.exe");
+                if (File.Exists(candidate)) return candidate;
+            }
+            catch
+            {
+                // 忽略非法 PATH 项
+            }
+        }
+
+        return null;
     }
 }

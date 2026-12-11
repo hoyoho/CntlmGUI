@@ -29,6 +29,14 @@ $Publish  = Join-Path $Root "build\publish"
 $OutDir   = Join-Path $Root "build"
 $Proj     = Join-Path $Root "src\CntlmGui.csproj"
 
+[xml]$projXml = Get-Content -LiteralPath $Proj -Encoding UTF8
+$Version = [string]($projXml.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -First 1)
+if ([string]::IsNullOrWhiteSpace($Version)) {
+    throw "Failed to read <Version> from $Proj"
+}
+$Version = $Version.Trim()
+Write-Host "Building CntlmGui version $Version ..." -ForegroundColor Cyan
+
 # WiX resolves relative paths in the .wxs against the current directory.
 Set-Location -LiteralPath $PSScriptRoot
 
@@ -39,7 +47,7 @@ if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed: $LASTEXITCODE" }
 # 2) Compile wxs -> wixobj
 New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
 $wixObj = Join-Path $OutDir "CntlmGui.wixobj"
-& $Candle -nologo -arch x64 -ext $WixExt -out $wixObj (Join-Path $PSScriptRoot "CntlmGui.wxs")
+& $Candle -nologo -arch x64 "-dVersion=$Version" -ext $WixExt -out $wixObj (Join-Path $PSScriptRoot "CntlmGui.wxs")
 if ($LASTEXITCODE -ne 0) { throw "candle failed: $LASTEXITCODE" }
 
 # 3) Link -> MSI

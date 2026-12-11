@@ -2,9 +2,9 @@
 
 CntlmGUI 是 [cntlm](https://cntlm.sourceforge.net/) 的 Windows 图形前端。cntlm 能为只支持 NTLM/NTLMv2 认证的上游代理做本地中转，但配置靠手写 `cntlm.ini`、起停靠命令行。CntlmGUI 把这些操作变成填表单、点按钮，并补上状态监控、日志、代理测速和托盘常驻。
 
-- 语言 / 框架：C# / .NET 8 / Windows Forms（无第三方依赖）
+- 语言 / 框架：C# / .NET 8 / Windows Forms（主程序无第三方 NuGet 依赖）
 - 系统要求：Windows 10/11 x64 + [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)
-- 当前版本：1.2.4
+- 当前版本：1.3.0
 
 ## 工作原理
 
@@ -20,25 +20,35 @@ CntlmGUI 是 [cntlm](https://cntlm.sourceforge.net/) 的 Windows 图形前端。
 
 ## 功能
 
-- **配置生成**：界面参数实时生成 `cntlm.ini`，主界面可直接预览
-- **启停管理**：子进程模式（`cntlm -f -c ...`）或 Windows 服务模式（`sc start/stop`）
-- **状态监控**：定时探测监听端口，显示运行状态、监听地址与 PID
-- **日志**：分屏显示 GUI 操作日志与 cntlm 输出；可选 `-T` trace 日志；超长自动裁剪
+- **配置生成**：界面参数实时生成 `cntlm.ini`，主界面与设置预览可直接查看（明文密码自动脱敏）
+- **启停管理**：子进程模式（`cntlm -f -c ...`）或 Windows 服务模式（`sc start/stop`）；运行中也可修改设置并一键重启生效
+- **状态监控**：通过 Windows 原生 API（`GetExtendedTcpTable` / SCM）零子进程、无探针噪音检测运行状态、监听地址与 PID（受限环境下自动回退 TCP 探针）
+- **日志**：分屏显示 GUI 操作日志与 cntlm 输出；支持划选复制（`Ctrl+C` / 右键复制）；可选 `-T` trace 日志；超长自动裁剪
 - **上游代理**：多行代理列表、PAC、SOCKS5（含认证）、免代地址、Header 替换、ISA 扫描器
 - **上游认证**：用户名 / 域 / 工作站、`PassLM` / `PassNT` / `PassNTLMv2`、认证类型与 Flags；支持调用 cntlm 自动生成哈希，也支持 Windows 集成认证（SSPI）
 - **一级代理**：监听地址与端口、Gateway、Allow / Deny 访问控制、Tunnel 端口转发
-- **代理测速**：对候选上游做 TCP 延迟与整链可用性测试（临时拉起独立 cntlm 实例），可选限时限量的吞吐测试，结果排序后可直接用于配置
+- **代理测速**：先并发探测候选上游 TCP 延迟，再顺序拉起独立临时 cntlm 实例测整链可用性与限时限量吞吐；结果排序后可回填草稿，设置页统一保存/取消
 - **配置迁移**：首次运行自动导入本机已安装的 `cntlm.ini`，也可手动导入
-- **安全**：密码经 Windows DPAPI 加密保存，不以明文落盘；生成哈希时密码通过 stdin 传递，不出现在命令行
-- **托盘**：关闭窗口最小化到托盘，托盘菜单可直接启停
+- **安全**：密码经 Windows DPAPI 加密保存，不以明文落盘；生成哈希时密码通过 stdin 传递，并在回填后自动清空明文密码框
+- **托盘与交互**：可缩放主窗口（`PerMonitorV2` 高 DPI）；单实例重复启动自动唤醒已运行窗口；工具栏与托盘菜单支持启停与一键复制代理地址
 
 ## 编译
 
 需要 .NET SDK 8.0 或更高版本。
 
 ```powershell
-dotnet build .\src\CntlmGui.csproj -c Release
+dotnet build .\CntlmGUI.sln -c Release
 ```
+
+### 单元测试
+
+测试项目 `tests\CntlmGui.Tests\CntlmGui.Tests.csproj` 基于 NUnit（主程序 `src\CntlmGui.csproj` 仍保持零第三方依赖）：
+
+```powershell
+dotnet test .\CntlmGUI.sln -c Release
+```
+
+### 发布
 
 发布为独立目录（依赖框架，与安装脚本一致）：
 
@@ -55,7 +65,7 @@ dotnet publish .\src\CntlmGui.csproj -c Release -r win-x64 --self-contained true
 
 ### 打包 MSI
 
-需要 WiX Toolset 3.14（`candle.exe` / `light.exe`）。脚本会依次检查环境变量 `WIXTOOLS`、`WIX`、`%LOCALAPPDATA%\Tauri\WixTools314` 以及 `C:\Program Files (x86)\WiX Toolset v3.14`（自动识别其中的 `bin` 目录）。
+需要 WiX Toolset 3.14（`candle.exe` / `light.exe`）。脚本会依次检查环境变量 `WIXTOOLS`、`WIX`、`%LOCALAPPDATA%\Tauri\WixTools314` 以及 `C:\Program Files (x86)\WiX Toolset v3.14`（自动识别其中的 `bin` 目录），并自动从 `src\CntlmGui.csproj` 读取 `<Version>` 传入 `CntlmGui.wxs`。
 
 ```powershell
 .\installer\build.ps1
@@ -82,9 +92,10 @@ msiexec /x build\CntlmGui.msi REMOVECNTLM=1 /qn
 
 程序会自行探测 cntlm 的安装位置：
 
-- `C:\Program Files\Cntlm\cntlm.exe`
+- `CntlmGUI.exe` 同目录（`AppContext.BaseDirectory`）
 - `C:\Program Files (x86)\Cntlm\cntlm.exe`
-- PATH 中 `where cntlm.exe` 能找到的路径
+- `C:\Program Files\Cntlm\cntlm.exe`
+- `PATH` 环境变量中的路径
 
 也可以手动指定。若安装包安装时一并安装了 cntlm，通常无需额外配置。
 

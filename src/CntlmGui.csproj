@@ -8,13 +8,21 @@
     <Nullable>enable</Nullable>
     <RootNamespace>CntlmGUI</RootNamespace>
     <AssemblyName>CntlmGUI</AssemblyName>
-    <Version>1.2.4</Version>
-    <ApplicationHighDpiMode>SystemAware</ApplicationHighDpiMode>
+    <Version>1.3.0</Version>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationIcon>App.ico</ApplicationIcon>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <SelfContained>false</SelfContained>
   </PropertyGroup>
 
   <ItemGroup>
     <EmbeddedResource Include="App.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleToAttribute">
+      <_Parameter1>CntlmGui.Tests</_Parameter1>
+    </AssemblyAttribute>
   </ItemGroup>
 
 </Project>

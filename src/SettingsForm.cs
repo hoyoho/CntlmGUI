@@ -19,6 +19,7 @@ public class SettingsForm : Form
     private const int LblW = AppTheme.LabelCol;
 
     private readonly GuiSettings _s;
+    private readonly GuiSettings _draft;
 
     // ---- 一级代理（本地互联）----
     private ComboBox _listenPreset = null!;
@@ -48,6 +49,7 @@ public class SettingsForm : Form
     public SettingsForm(GuiSettings source)
     {
         _s = source;
+        _draft = source.Clone();
         Text = "设置";
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(620, 780);
@@ -72,11 +74,14 @@ public class SettingsForm : Form
         btns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         btns.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         btns.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        var save = new Button { Text = "保存", Width = 116, Height = 34 };
-        AppTheme.StyleButton(save, primary: true);
+        var save = AppTheme.CreateButton("保存", primary: true);
+        save.AutoSize = false;
+        save.Size = new Size(116, 34);
         save.Click += (_, _) => Save();
-        var cancel = new Button { Text = "取消", Width = 116, Height = 34, DialogResult = DialogResult.Cancel };
-        AppTheme.StyleButton(cancel);
+        var cancel = AppTheme.CreateButton("取消");
+        cancel.AutoSize = false;
+        cancel.Size = new Size(116, 34);
+        cancel.DialogResult = DialogResult.Cancel;
         btns.Controls.Add(cancel, 2, 0);
         btns.Controls.Add(save, 1, 0);
         root.Controls.Add(btns, 0, 1);
@@ -187,8 +192,10 @@ public class SettingsForm : Form
 
     private static Button Btn(string text, EventHandler onClick)
     {
-        var b = new Button { Text = text, AutoSize = true, Height = 30, Margin = new Padding(2) };
-        AppTheme.StyleButton(b);
+        var b = AppTheme.CreateButton(text);
+        b.Height = 30;
+        b.MinimumSize = new Size(0, 30);
+        b.Margin = new Padding(2);
         b.Click += onClick;
         return b;
     }
@@ -362,7 +369,7 @@ public class SettingsForm : Form
         _outCfg = NewBox();
         Field(g, "输出路径", _outCfg);
         var outOps = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
-        outOps.Controls.Add(Btn("默认", (_, _) => _outCfg.Text = GuiSettings.DefaultOutputConfig));
+        outOps.Controls.Add(Btn("默认", (_, _) => _outCfg.Text = GuiSettings.DefaultOutputConfigPath));
         outOps.Controls.Add(Btn("浏览…", (_, _) => PickPath()));
         outOps.Controls.Add(Btn("预览…", (_, _) => PreviewConfig()));
         Field(g, "", outOps);
@@ -405,22 +412,24 @@ public class SettingsForm : Form
 
     private void LoadValues()
     {
-        ApplyToControls(_s);
+        ApplyToControls(_draft);
 
-        _cntlmPath.Text = _s.CntlmPath;
+        _cntlmPath.Text = _draft.CntlmPath;
         if (string.IsNullOrWhiteSpace(_cntlmPath.Text))
         {
             var found = Detect.FindCntlm();
             if (!string.IsNullOrWhiteSpace(found)) _cntlmPath.Text = found;
         }
 
-        _outCfg.Text = string.IsNullOrWhiteSpace(_s.OutputConfigPath) ? GuiSettings.DefaultOutputConfig : _s.OutputConfigPath;
-        _modeCombo.SelectedIndex = _s.UseService ? 1 : 0;
-        _serviceName.Text = _s.ServiceName;
-        _serviceName.Enabled = _s.UseService;
-        _autoStart.Checked = _s.AutoStart;
-        _closeToTray.Checked = _s.CloseToTray;
-        _traceEnabled.Checked = _s.EnableTrace;
+        _outCfg.Text = string.IsNullOrWhiteSpace(_draft.OutputConfigPath)
+            ? GuiSettings.DefaultOutputConfigPath
+            : _draft.OutputConfigPath;
+        _modeCombo.SelectedIndex = _draft.UseService ? 1 : 0;
+        _serviceName.Text = _draft.ServiceName;
+        _serviceName.Enabled = _draft.UseService;
+        _autoStart.Checked = _draft.AutoStart;
+        _closeToTray.Checked = _draft.CloseToTray;
+        _traceEnabled.Checked = _draft.EnableTrace;
         UpdateServicePath();
     }
 
@@ -469,7 +478,8 @@ public class SettingsForm : Form
             return;
         }
 
-        ApplyUiTo(_s);
+        ApplyUiTo(_draft);
+        _s.CopyFrom(_draft);
         _s.Save();
         DialogResult = DialogResult.OK;
         Close();
@@ -524,7 +534,7 @@ public class SettingsForm : Form
     {
         var portText = _listen.Text.Trim();
         if (!int.TryParse(portText, out var port) || port is <= 0 or > 65535)
-            port = GuiSettings.ParseListen(_s.Listen).port;
+            port = GuiSettings.ParseListen(_draft.Listen).Port;
         return $"{ListenIp()}:{port}";
     }
 
@@ -542,8 +552,13 @@ public class SettingsForm : Form
 
     private void SelectListenIp(string ip)
     {
-        int idx = _listenPreset.Items.IndexOf(ip);
-        if (idx < 0) idx = _listenPreset.Items.IndexOf("127.0.0.1"); // 默认仅本机
+        var target = string.IsNullOrWhiteSpace(ip) ? "127.0.0.1" : ip.Trim();
+        int idx = _listenPreset.Items.IndexOf(target);
+        if (idx < 0)
+        {
+            _listenPreset.Items.Add(target);
+            idx = _listenPreset.Items.IndexOf(target);
+        }
         _listenPreset.SelectedIndex = idx >= 0 ? idx : 0;
     }
 
@@ -590,7 +605,7 @@ public class SettingsForm : Form
     {
         var preview = new GuiSettings();
         ApplyUiTo(preview);
-        preview.ProxyList = _s.ProxyList; // 代理列表在单独窗口维护
+        preview.ProxyList = _draft.ProxyList; // 代理列表在单独窗口维护
         preview.Password = _password.Text;
 
         using var dlg = new Form
@@ -612,7 +627,7 @@ public class SettingsForm : Form
             ScrollBars = ScrollBars.Both,
             WordWrap = false,
             Font = AppTheme.Mono,
-            Text = preview.RenderConfig(),
+            Text = CntlmConfigGenerator.Generate(preview, maskSecrets: true),
         };
         dlg.Controls.Add(box);
         dlg.ShowDialog(this);
@@ -628,7 +643,8 @@ public class SettingsForm : Form
 
     private async void GenerateHash()
     {
-        var exe = _s.EffectiveBaseCntlmPath();
+        var rawExe = _cntlmPath.Text.Trim();
+        var exe = File.Exists(rawExe) ? Path.GetFullPath(rawExe) : _draft.EffectiveBaseCntlmPath();
         if (string.IsNullOrWhiteSpace(_username.Text) || _password.Text.Length == 0)
         {
             _authStatus.Text = "请先填写用户名与密码。";
@@ -706,7 +722,8 @@ public class SettingsForm : Form
             if (lm != null) _passLm.Text = lm;
             if (nt != null) _passNt.Text = nt;
             if (v2 != null) _passV2.Text = v2;
-            _authStatus.Text = "哈希已生成（未保存）。";
+            _password.Text = "";
+            _authStatus.Text = "哈希已生成，已清空明文密码框（未保存）。";
         }
         catch (Exception ex)
         {
@@ -731,7 +748,8 @@ public class SettingsForm : Form
 
     private void OpenSpeedTest()
     {
-        using var f = new ProxySpeedForm(_s);
+        ApplyUiTo(_draft);
+        using var f = new ProxySpeedForm(_draft, persistToDisk: false);
         f.ShowDialog(this);
     }
 }

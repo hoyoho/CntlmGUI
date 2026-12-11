@@ -1,52 +1,48 @@
-using System;
-using System.IO;
-using System.Windows.Forms;
+using CntlmGUI;
 using CntlmGUI.Models;
-using CntlmGUI.Services;
-
-namespace CntlmGUI;
 
 internal static class Program
 {
+    private const string SingleInstanceMutexName = "CntlmGUI_SingleInstance";
+    private const string ActivateEventName = @"Local\CntlmGUI_ActivateWindow";
+
     [STAThread]
     private static void Main()
     {
-        Application.EnableVisualStyles();
-        Application.SetCompatibleTextRenderingDefault(false);
-        Application.SetHighDpiMode(HighDpiMode.SystemAware);
-
-        // 首次运行且尚无自己的配置时，从已安装的 cntlm.ini 导入初始参数
-        if (!File.Exists(GuiSettings.SettingsFile))
-        {
-            foreach (var ini in new[]
-                     {
-                         @"C:\Program Files (x86)\Cntlm\cntlm.ini",
-                         @"C:\Program Files\Cntlm\cntlm.ini"
-                     })
-            {
-                if (!File.Exists(ini)) continue;
-                try
-                {
-                    var seed = CntlmConfigGenerator.Import(ini);
-                    seed.Save();
-                    break;
-                }
-                catch
-                {
-                    // 导入失败忽略，保持默认
-                }
-            }
-        }
-
-        bool createdNew;
-        using var mutex = new Mutex(true, "CntlmGUI_SingleInstance", out createdNew);
+        using var mutex = new Mutex(true, SingleInstanceMutexName, out var createdNew);
         if (!createdNew)
         {
-            MessageBox.Show("CntlmGUI 已经在运行。", "CntlmGUI",
-                MessageBoxButtons.OK, MessageBoxIcon.Information);
+            if (!TrySignalExistingInstance())
+            {
+                MessageBox.Show("CntlmGUI 已经在运行。", "CntlmGUI",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
             return;
         }
 
-        Application.Run(new MainForm());
+        using var activateEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ActivateEventName);
+
+        Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+
+        var settings = GuiSettings.Load();
+        Application.Run(new MainForm(settings, activateEvent));
+
+        GC.KeepAlive(mutex);
+    }
+
+    private static bool TrySignalExistingInstance()
+    {
+        try
+        {
+            using var ev = EventWaitHandle.OpenExisting(ActivateEventName);
+            ev.Set();
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
     }
 }

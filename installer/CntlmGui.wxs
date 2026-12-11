@@ -5,7 +5,7 @@
       Id="*"
       Name="CntlmGui"
       Manufacturer="CntlmGui"
-      Version="1.2.4"
+      Version="$(var.Version)"
       Language="1033"
       Codepage="65001"
       UpgradeCode="44041D13-476A-4313-B53A-9ED3AFD7C79B">
@@ -101,7 +101,7 @@
       <Component Id="AppReg" Guid="5B2C8D1E-7A43-46F0-9C54-B1D2E3F4A5B6" Win64="yes">
         <RegistryKey Root="HKLM" Key="Software\CntlmGui">
           <RegistryValue Name="InstallDir" Type="string" Value="[INSTALLDIR]" KeyPath="yes" />
-          <RegistryValue Name="Version" Type="string" Value="1.2.4" />
+          <RegistryValue Name="Version" Type="string" Value="$(var.Version)" />
         </RegistryKey>
       </Component>
     </DirectoryRef>
@@ -109,7 +109,7 @@
     <DirectoryRef Id="DesktopFolder">
       <Component Id="DesktopShortcut" Guid="D3A6B2C4-5E7F-4A18-8B9C-0D1E2F3A4B5C" Win64="yes">
         <Shortcut Id="DesktopLnk" Name="CntlmGui" Target="[#Exe]" WorkingDirectory="INSTALLDIR" />
-        <RegistryValue Root="HKCU" Key="Software\Cntlm\Shortcuts" Name="Desktop" Type="integer" Value="1" KeyPath="yes" />
+        <RegistryValue Root="HKCU" Key="Software\CntlmGui\Shortcuts" Name="Desktop" Type="integer" Value="1" KeyPath="yes" />
         <RemoveFolder Id="DesktopRemove" On="uninstall" />
       </Component>
     </DirectoryRef>
@@ -118,7 +118,7 @@
       <Component Id="StartMenuShortcut" Guid="C7F5E3D1-2A4B-4C6D-8E9F-1A2B3C4D5E6F" Win64="yes">
         <Shortcut Id="StartMenuLnk" Name="CntlmGui" Target="[#Exe]" WorkingDirectory="INSTALLDIR" />
         <Shortcut Id="UninstallLnk" Name="Uninstall CntlmGui" Target="[System64Folder]msiexec.exe" Arguments="/x [ProductCode]" />
-        <RegistryValue Root="HKCU" Key="Software\Cntlm\Shortcuts" Name="StartMenu" Type="integer" Value="1" KeyPath="yes" />
+        <RegistryValue Root="HKCU" Key="Software\CntlmGui\Shortcuts" Name="StartMenu" Type="integer" Value="1" KeyPath="yes" />
         <RemoveFolder Id="RemoveProgramMenuDir" On="uninstall" />
       </Component>
     </DirectoryRef>
