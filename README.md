@@ -4,7 +4,7 @@ CntlmGUI 是 [cntlm](https://cntlm.sourceforge.net/) 的 Windows 图形前端。
 
 - 语言 / 框架：C# / .NET 8 / Windows Forms（主程序无第三方 NuGet 依赖）
 - 系统要求：Windows 10/11 x64 + [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)
-- 当前版本：1.3.0
+- 当前版本：1.3.1
 
 ## 工作原理
 

@@ -87,28 +87,28 @@ public sealed class MainForm : Form
         };
         root.Controls.Add(toolbar, 0, 0);
 
-        _btnStartStop = AppTheme.CreateButton("启动");
+        _btnStartStop = AppTheme.CreateButton("启动", selectable: false);
         _btnStartStop.AutoSize = false;
         _btnStartStop.Size = new Size(104, 34);
         _btnStartStop.Location = new Point(16, 9);
         _btnStartStop.Click += OnStartStopClick;
         toolbar.Controls.Add(_btnStartStop);
 
-        _btnSettings = AppTheme.CreateButton("设置");
+        _btnSettings = AppTheme.CreateButton("设置", selectable: false);
         _btnSettings.AutoSize = false;
         _btnSettings.Size = new Size(104, 34);
         _btnSettings.Location = new Point(132, 9);
         _btnSettings.Click += OnSettingsClick;
         toolbar.Controls.Add(_btnSettings);
 
-        _btnRefresh = AppTheme.CreateButton("刷新");
+        _btnRefresh = AppTheme.CreateButton("刷新", selectable: false);
         _btnRefresh.AutoSize = false;
         _btnRefresh.Size = new Size(104, 34);
         _btnRefresh.Location = new Point(248, 9);
         _btnRefresh.Click += OnRefreshClick;
         toolbar.Controls.Add(_btnRefresh);
 
-        _btnCopyProxy = AppTheme.CreateButton("复制代理");
+        _btnCopyProxy = AppTheme.CreateButton("复制代理", selectable: false);
         _btnCopyProxy.AutoSize = false;
         _btnCopyProxy.Size = new Size(104, 34);
         _btnCopyProxy.Location = new Point(364, 9);
@@ -235,6 +235,7 @@ public sealed class MainForm : Form
         base.OnShown(e);
         if (_shown) return;
         _shown = true;
+        ActiveControl = null;
 
         Log("CntlmGUI 已启动。");
         await RefreshStatusAsync();

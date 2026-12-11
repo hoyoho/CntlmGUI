@@ -22,9 +22,29 @@ internal static class AppTheme
 
     public const int LabelCol = 165;
 
-    public static Button CreateButton(string text, bool primary = false)
+    private sealed class NoFocusCueButton : Button
     {
-        var button = new Button
+        private readonly bool _selectable;
+
+        public NoFocusCueButton(bool selectable = true)
+        {
+            _selectable = selectable;
+            if (!selectable)
+            {
+                SetStyle(ControlStyles.Selectable, false);
+                TabStop = false;
+            }
+        }
+
+        protected override bool ShowFocusCues => false;
+
+        public override void NotifyDefault(bool value) =>
+            base.NotifyDefault(_selectable && value);
+    }
+
+    public static Button CreateButton(string text, bool primary = false, bool selectable = true)
+    {
+        var button = new NoFocusCueButton(selectable)
         {
             Text = text,
             Font = Ui,
@@ -37,7 +57,7 @@ internal static class AppTheme
             ForeColor = primary ? Color.White : Accent,
             Cursor = Cursors.Hand,
             UseVisualStyleBackColor = false,
-            TabStop = true,
+            TabStop = selectable,
         };
         button.FlatAppearance.BorderColor = Accent;
         button.FlatAppearance.BorderSize = 1;
@@ -46,7 +66,7 @@ internal static class AppTheme
 
     public static Button CreateSmallButton(string text)
     {
-        var button = new Button
+        var button = new NoFocusCueButton
         {
             Text = text,
             Font = UiSmall,
